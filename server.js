@@ -32,7 +32,7 @@ db.serialize(() => {
     date TEXT NOT NULL,
     isoDate TEXT NOT NULL,
     text TEXT NOT NULL,
-    tags TEXT DEFAULT '#путешествия',
+    tags TEXT DEFAULT '#здоровье',
     likes INTEGER DEFAULT 0
   )`);
 
@@ -86,6 +86,7 @@ db.serialize(() => {
 
 // ЭНДПОИНТ 1: Получить все статьи (GET)
 app.get('/api/posts', (req, res) => {
+  // Сортируем по id в обратном порядке (DESC), чтобы свежие статьи были сверху
   const sql = 'SELECT * FROM posts ORDER BY id DESC';
   db.all(sql, [], (err, rows) => {
     if (err) {
@@ -98,25 +99,28 @@ app.get('/api/posts', (req, res) => {
 // ЭНДПОИНТ 2: Добавить новую статью (POST) — SQL-версия
 app.post('/api/posts', (req, res) => {
   const { title, date, isoDate, text, tags } = req.body;
-
+// Серверная валидация (никогда не доверяем только фронтенду)
   if (!title || !text) {
     return res.status(400).json({ error: 'Заголовок и текст статьи обязательны!' });
   }
 
   const sql = 'INSERT INTO posts (title, date, isoDate, text, tags) VALUES (?, ?, ?, ?, ?)';
-  const params = [title, date, isoDate, text, tags || '#путешествия'];
+  const params = [title, date, isoDate, text, tags || '#здоровье'];
+ // Используем обычную function(err), чтобы внутри был доступен контекст this.lastID
 
   db.run(sql, params, function (err) {
     if (err) {
       return res.status(500).json({ error: err.message });
     }
+     // Возвращаем клиенту статус 201 (Создано) и полный объект новой статьи с её реальным ID из БД
+
     res.status(201).json({
       id: this.lastID,
       title,
       date,
       isoDate,
       text,
-      tags: tags || '#путешествия',
+      tags: tags || '#здоровье',
       likes: 0
     });
   });

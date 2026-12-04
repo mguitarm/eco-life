@@ -16,23 +16,26 @@ if (themeButton) {
 // ==========================================
 // 2. ЗАГРУЗКА СТАТЕЙ С СЕРВЕРА (Fetch API)
 // ==========================================
-let articlesData = []; // Глобальный массив для живого поиска
-
-const postsContainer = document.getElementById('postsContainer');
-
+// Глобальный массив, в котором будут храниться статьи, полученные с сервера (нужен для работы живого поиска)
+let allArticles = [];
+const postsContainer =
+document.getElementById('postsContainer');
+// Функция загрузки статей с нашего бэкенда
 async function loadArticlesFromServer() {
-  try {
-    const response = await fetch('/api/posts');
-    articlesData = await response.json();
-    renderArticles(articlesData);
-  } catch (error) {
-    console.error('Не удалось загрузить статьи с сервера:', error);
-    if (postsContainer) {
-      postsContainer.innerHTML = '<p>Ошибка соединения с сервером. Попробуйте позже.</p>';
-    }
-  }
-}
+ try {
+ // 1. Отправляем GET-запрос на наш API-эндпоинт
+ const response = await fetch('/api/posts');
 
+ // 2. Превращаем полученный JSON-ответ в обычный массив объектов JS
+ allArticles = await response.json();
+
+ // 3. Отрисовываем статьи на странице (используем нашу готовую функцию из Практики №5)
+ renderArticles(allArticles);
+ } catch (error) {
+ console.error('Не удалось загрузить статьи с сервера:', error);
+ postsContainer.innerHTML = '<p>Ошибка соединения с сервером. Попробуйте позже.</p>';
+ }
+}
 // Запускаем загрузку сразу при открытии страницы
 loadArticlesFromServer();
 
@@ -132,8 +135,9 @@ if (searchInput) {
     searchInput.addEventListener('input', function(event) {
         const searchText = event.target.value.toLowerCase().trim();
         
-        const filteredArticles = articlesData.filter(article => {
-            const cleanContent = article.content.replace(/<[^>]+>/g, ' ').toLowerCase();
+        const filteredArticles = allArticles.filter(article => {
+            // Обратите внимание: в базе данных текст лежит в поле text, а не content
+            const cleanContent = article.text.replace(/<[^>]+>/g, ' ').toLowerCase();
             const inTitle = article.title.toLowerCase().includes(searchText);
             const inText = cleanContent.includes(searchText);
             const inTags = article.tags.toLowerCase().includes(searchText);
@@ -176,7 +180,7 @@ if (addForm) {
 
     const titleValue = postTitleInput.value.trim();
     const textValue = postTextInput.value.trim();
-    const tagsValue = postTagsInput.value.trim() || "#путешествия";
+    const tagsValue = postTagsInput.value.trim() || "#здоровье";
 
     if (titleValue.length < 5 || textValue.length < 10) {
       alert('Пожалуйста, заполните заголовок (от 5 симв.) и текст (от 10 симв.)!');
@@ -204,10 +208,10 @@ if (addForm) {
         body: JSON.stringify(articleData)
       });
 
-      if (response.ok) {
+    if (response.ok) {
         const createdArticle = await response.json();
-        articlesData.unshift(createdArticle);
-        renderArticles(articlesData);
+        allArticles.unshift(createdArticle);
+        renderArticles(allArticles);
         addForm.reset();
       } else {
         alert('Ошибка при сохранении статьи на сервере.');
