@@ -14,56 +14,27 @@ if (themeButton) {
 }
 
 // ==========================================
-// 2. БАЗА ДАННЫХ СТАТЕЙ (С ПОДДЕРЖКОЙ LOCALSTORAGE)
+// 2. ЗАГРУЗКА СТАТЕЙ С СЕРВЕРА (Fetch API)
 // ==========================================
-let articlesData = JSON.parse(localStorage.getItem('myBlogPosts')) || [
-    {
-        id: 1,
-        title: "Почему важно питаться правильно",
-        date: "25 октября 2026",
-        isoDate: "2026-10-25",
-        content: `
-            <ul>
-                <li>Повышает энергию и работоспособность</li>
-                <li>Укрепляет иммунитет</li>
-                <li>Улучшает состояние кожи и волос</li>
-                <li>Нормализует вес</li>
-                <li>Снижает риск хронических заболеваний</li>
-            </ul>
-        `,
-        tags: "#вес #здоровье #иммунитет #энергия"
-    },
-    {
-        id: 2,
-        title: "Примерный рацион на день",
-        date: "25 октября 2026",
-        isoDate: "2026-10-25",
-        content: `
-            <h4>Завтрак: 07:30 - 08:30</h4>
-            <p>Овсянка с ягодами и орехами</p>
-            <h4>Обед: 12:30 - 13:30</h4>
-            <p>Куриная грудка с гречкой и овощами</p>
-            <h4>Ужин: 18:30 - 19:30</h4>
-            <p>Запечённая рыба с салатом</p>
-        `,
-        tags: "#завтрак #обед #ужин"
-    },
-    {
-        id: 3,
-        title: "Простые советы для начала",
-        date: "25 октября 2026",
-        isoDate: "2026-10-25",
-        content: `
-            <ul>
-                <li>Пейте больше воды (1,5-2 литра в день)</li>
-                <li>Ешьте больше овощей и фруктов</li>
-                <li>Не пропускайте завтрак</li>
-                <li>Ограничьте сахар и фастфуд</li>
-            </ul>
-        `,
-        tags: "#вода #фрукты #овощи"
+let articlesData = []; // Глобальный массив для живого поиска
+
+const postsContainer = document.getElementById('postsContainer');
+
+async function loadArticlesFromServer() {
+  try {
+    const response = await fetch('/api/posts');
+    articlesData = await response.json();
+    renderArticles(articlesData);
+  } catch (error) {
+    console.error('Не удалось загрузить статьи с сервера:', error);
+    if (postsContainer) {
+      postsContainer.innerHTML = '<p>Ошибка соединения с сервером. Попробуйте позже.</p>';
     }
-];
+  }
+}
+
+// Запускаем загрузку сразу при открытии страницы
+loadArticlesFromServer();
 
 // ==========================================
 // 3. ФУНКЦИИ ДЛЯ КНОПОК
@@ -119,8 +90,6 @@ function attachEventListeners() {
 // ==========================================
 // 4. РЕНДЕР (Отрисовка) СТАТЕЙ
 // ==========================================
-const postsContainer = document.getElementById('postsContainer');
-
 function renderArticles(articlesArray) {
     if (!postsContainer) return;
 
@@ -132,6 +101,7 @@ function renderArticles(articlesArray) {
     }
 
     articlesArray.forEach(article => {
+        // Оборачиваем текст в <p>, чтобы line-clamp работал корректно
         const articleHtml = `
             <article>
                 <header>
@@ -139,12 +109,12 @@ function renderArticles(articlesArray) {
                     <p>Опубликовано: <time datetime="${article.isoDate}">${article.date}</time></p>
                 </header>
                 <div class="article-text short">
-                    ${article.content}
+                    <p>${article.text}</p> 
                 </div>
                 <button class="read-more-btn">Читать далее</button>
                 <footer>
                     <p>${article.tags}</p>
-                    <button class="like-btn">❤ Лайк (<span class="likecount">0</span>)</button>
+                    <button class="like-btn">❤ Лайк (<span class="likecount">${article.likes || 0}</span>)</button>
                 </footer>
             </article>
         `;
@@ -153,9 +123,6 @@ function renderArticles(articlesArray) {
 
     attachEventListeners();
 }
-
-// Первичный запуск
-renderArticles(articlesData);
 
 // ==========================================
 // 5. ЖИВОЙ ПОИСК (ВОТ ОН!)
@@ -200,42 +167,54 @@ document.addEventListener('DOMContentLoaded', () => {
 const addForm = document.getElementById('addArticleForm');
 
 if (addForm) {
-    addForm.addEventListener('submit', function(event) {
-        event.preventDefault(); 
+  addForm.addEventListener('submit', async function (event) {
+    event.preventDefault();
 
-        const postTitleInput = document.getElementById('postTitle');
-        const postTextInput = document.getElementById('postText');
-        const postTagsInput = document.getElementById('postTags');
+    const postTitleInput = document.getElementById('postTitle');
+    const postTextInput = document.getElementById('postText');
+    const postTagsInput = document.getElementById('postTags');
 
-        const titleValue = postTitleInput.value.trim();
-        const textValue = postTextInput.value.trim();
-        const tagsValue = postTagsInput.value.trim() || "#здоровье";
+    const titleValue = postTitleInput.value.trim();
+    const textValue = postTextInput.value.trim();
+    const tagsValue = postTagsInput.value.trim() || "#путешествия";
 
-        if (titleValue.length < 5) {
-            alert('Ошибка: Заголовок статьи должен быть не короче 5 символов!');
-            return; 
-        }
-        if (textValue.length < 20) {
-            alert('Ошибка: Описание слишком короткое. Расскажите подробнее (минимум 20 символов)!');
-            return;
-        }
+    if (titleValue.length < 5 || textValue.length < 10) {
+      alert('Пожалуйста, заполните заголовок (от 5 симв.) и текст (от 10 симв.)!');
+      return;
+    }
 
-        const today = new Date();
-        const formattedDate = today.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-        const isoDate = today.toISOString().split('T')[0];
+    const today = new Date();
+    const formattedDate = today.toLocaleDateString('ru-RU', {
+      day: 'numeric', month: 'long', year: 'numeric'
+    });
+    const isoDate = today.toISOString().split('T')[0];
 
-        const newArticle = {
-            id: articlesData.length + 1,
-            title: titleValue,
-            date: formattedDate,
-            isoDate: isoDate,
-            content: `<p>${textValue}</p>`, 
-            tags: tagsValue
-        };
+    const articleData = {
+      title: titleValue,
+      date: formattedDate,
+      isoDate: isoDate,
+      text: textValue,
+      tags: tagsValue
+    };
 
-        articlesData.unshift(newArticle);
-        localStorage.setItem('myBlogPosts', JSON.stringify(articlesData));
+    try {
+      const response = await fetch('/api/posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(articleData)
+      });
+
+      if (response.ok) {
+        const createdArticle = await response.json();
+        articlesData.unshift(createdArticle);
         renderArticles(articlesData);
         addForm.reset();
-    });
+      } else {
+        alert('Ошибка при сохранении статьи на сервере.');
+      }
+    } catch (error) {
+      console.error('Сетевая ошибка:', error);
+      alert('Не удалось связаться с сервером.');
+    }
+  });
 }

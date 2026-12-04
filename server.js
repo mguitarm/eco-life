@@ -1,11 +1,22 @@
 // 1. Импортируем фреймворк Express
 const express = require('express');
 
+const sqlite3 = require('sqlite3').verbose(); // Подключаем драйвер SQLite
+
 // 2. Создаём экземпляр серверного приложения
 const app = express();
 
 // 3. Определяем порт
 const PORT = 3000;
+
+// Подключаемся к файлу базы данных. Если blog.db нет — Node.js создаст его сам
+const db = new sqlite3.Database('./blog.db', (err) => {
+  if (err) {
+    console.error('Ошибка подключения к базе данных:', err.message);
+  } else {
+    console.log('Успешное подключение к базе данных SQLite (blog.db).');
+  }
+});
 
 // 4. Раздача статических файлов из папки 'public'
 app.use(express.static('public'));
@@ -13,84 +24,141 @@ app.use(express.static('public'));
 // 5. Учим сервер читать JSON из тела POST-запросов
 app.use(express.json());
 
-// 6. Временное хранилище статей в оперативной памяти сервера
-let articles = [
-  {
-    id: 1,
-    title: "Почему важно питаться правильно",
-    date: "25 октября 2026",
-    isoDate: "2026-10-25",
-    text: "Повышает энергию и работоспособность. Укрепляет иммунитет. Улучшает состояние кожи и волос. Нормализует вес. Снижает риск хронических заболеваний.",
-    tags: "#вес #здоровье #иммунитет #энергия"
-  },
-  {
-    id: 2,
-    title: "Примерный рацион на день",
-    date: "25 октября 2026",
-    isoDate: "2026-10-25",
-    text: "Завтрак 07:30-08:30 — овсянка с ягодами и орехами. Обед 12:30-13:30 — куриная грудка с гречкой и овощами. Ужин 18:30-19:30 — запечённая рыба с салатом.",
-    tags: "#завтрак #обед #ужин"
-  },
-  {
-    id: 3,
-    title: "Простые советы для начала",
-    date: "25 октября 2026",
-    isoDate: "2026-10-25",
-    text: "Пейте больше воды (1,5-2 литра в день). Ешьте больше овощей и фруктов. Не пропускайте завтрак. Ограничьте сахар и фастфуд.",
-    tags: "#вода #фрукты #овощи"
-  }
-];
+// Метод serialize гарантирует, что команды к БД будут выполняться строго по очереди
+db.serialize(() => {
+  db.run(`CREATE TABLE IF NOT EXISTS posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    date TEXT NOT NULL,
+    isoDate TEXT NOT NULL,
+    text TEXT NOT NULL,
+    tags TEXT DEFAULT '#путешествия',
+    likes INTEGER DEFAULT 0
+  )`);
+
+  db.get('SELECT COUNT(*) AS count FROM posts', (err, row) => {
+    if (row.count === 0) {
+      const insert = 'INSERT INTO posts (title, date, isoDate, text, tags) VALUES (?, ?, ?, ?, ?)';
+            db.run(insert, [
+        'Почему важно питаться правильно',
+        '25 октября 2026',
+        '2026-10-25',
+        `<ul>
+            <li>Повышает энергию и работоспособность</li>
+            <li>Укрепляет иммунитет</li>
+            <li>Улучшает состояние кожи и волос</li>
+            <li>Нормализует вес</li>
+            <li>Снижает риск хронических заболеваний</li>
+        </ul>`,
+        '#вес #здоровье #иммунитет #энергия'
+      ]);
+      
+      db.run(insert, [
+        'Примерный рацион на день',
+        '25 октября 2026',
+        '2026-10-25',
+        `<h4>Завтрак: 07:30 - 08:30</h4>
+        <p>Овсянка с ягодами и орехами</p>
+        <h4>Обед: 12:30 - 13:30</h4>
+        <p>Куриная грудка с гречкой и овощами</p>
+        <h4>Ужин: 18:30 - 19:30</h4>
+        <p>Запечённая рыба с салатом</p>`,
+        '#завтрак #обед #ужин'
+      ]);
+      
+      db.run(insert, [
+        'Простые советы для начала',
+        '25 октября 2026',
+        '2026-10-25',
+        `<ul>
+            <li>Пейте больше воды (1,5-2 литра в день)</li>
+            <li>Ешьте больше овощей и фруктов</li>
+            <li>Не пропускайте завтрак</li>
+            <li>Ограничьте сахар и фастфуд</li>
+        </ul>`,
+        '#вода #фрукты #овощи'
+      ]);
+      console.log('Стартовые статьи успешно добавлены в базу данных.');
+    }
+  });
+});
+
 
 // ЭНДПОИНТ 1: Получить все статьи (GET)
 app.get('/api/posts', (req, res) => {
-  res.json(articles);
+  const sql = 'SELECT * FROM posts ORDER BY id DESC';
+  db.all(sql, [], (err, rows) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    res.json(rows);
+  });
 });
 
-// ЭНДПОИНТ 2: Добавить новую статью (POST)
+// ЭНДПОИНТ 2: Добавить новую статью (POST) — SQL-версия
 app.post('/api/posts', (req, res) => {
   const { title, date, isoDate, text, tags } = req.body;
 
-  // Простейшая серверная валидация
   if (!title || !text) {
-    return res.status(400).json({ error: 'Заголовок и текст обязательны!' });
+    return res.status(400).json({ error: 'Заголовок и текст статьи обязательны!' });
   }
 
-  const newArticle = {
-    id: Date.now(),
-    title: title,
-    date: date || "Сегодня",
-    isoDate: isoDate || new Date().toISOString().split('T')[0],
-    text: text,
-    tags: tags || "#путешествия"
-  };
+  const sql = 'INSERT INTO posts (title, date, isoDate, text, tags) VALUES (?, ?, ?, ?, ?)';
+  const params = [title, date, isoDate, text, tags || '#путешествия'];
 
-  articles.unshift(newArticle);
-  console.log('Сервер принял новую статью:', newArticle.title);
-  res.status(201).json(newArticle);
+  db.run(sql, params, function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    res.status(201).json({
+      id: this.lastID,
+      title,
+      date,
+      isoDate,
+      text,
+      tags: tags || '#путешествия',
+      likes: 0
+    });
+  });
 });
 
 // ЭНДПОИНТ 3: Получить одну статью по ID (GET с динамическим параметром)
 app.get('/api/posts/:id', (req, res) => {
-  const postId = Number(req.params.id);
-  const post = articles.find(item => item.id === postId);
-
-  if (!post) {
-    return res.status(404).json({ error: 'Статья с таким ID не найдена' });
-  }
-  res.json(post);
+  const sql = 'SELECT * FROM posts WHERE id = ?';
+  db.get(sql, [req.params.id], (err, row) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    if (!row) {
+      return res.status(404).json({ error: 'Статья с таким ID не найдена' });
+    }
+    res.json(row);
+  });
 });
 
 // ЭНДПОИНТ 4: Удалить статью по ID (DELETE) — задание 4.3
 app.delete('/api/posts/:id', (req, res) => {
-  const postId = Number(req.params.id);
-  const index = articles.findIndex(item => item.id === postId);
+  const sql = 'DELETE FROM posts WHERE id = ?';
+  db.run(sql, [req.params.id], function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Статья с таким ID не найдена' });
+    }
+    res.status(200).json({ message: `Статья с ID ${req.params.id} успешно удалена` });
+  });
+});
 
-  if (index === -1) {
-    return res.status(404).json({ error: 'Статья с таким ID не найдена' });
-  }
-
-  articles = articles.filter(item => item.id !== postId);
-  res.status(200).json({ message: `Статья с ID ${postId} успешно удалена` });
+// Что-то связанное с лайками)
+app.patch('/api/posts/:id/like', (req, res) => {
+  const sql = 'UPDATE posts SET likes = likes + 1 WHERE id = ?';
+  db.run(sql, [req.params.id], function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    res.json({ message: 'Лайк засчитан', changes: this.changes });
+  });
 });
 
 // 7. Запуск сервера
